@@ -1,0 +1,164 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Le 2 en poche</title>
+<meta name="claude:search" content="Métronome vibrant tout simple pour danser le son cubano. On tape deux fois sur le 1 de la musique, le téléphone calcule le tempo puis passe en mode poche : écran noir, vibrations sur 2, 3, 4, 6, 7 et 8, plus fortes sur le 2 et le 6. Un seul gros bouton sur fond vert profond.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE everyday, one-button practice tool
+   IDEA a single pad you hit on the 1, like a drum pad
+   PICTURE the huge round pad itself
+   COLOUR deep green ground, cream pad, lime and coral for the beats
+   TYPE system sans, heavy weight
+   LAYOUT one screen: title, pad centred, tempo line under it */
+:root{color-scheme:dark;--bg:#0c3a33;--ink:#f6f1e4;--mute:#b9cfc6;--pad:#f6f1e4;--strong:#ff6f59;--step:#d6f27a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.screen{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;padding:24px max(16px,env(safe-area-inset-left,0px)) 24px max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em;margin:0}
+.how{color:var(--mute);margin:0;max-width:22em}
+#tap{width:min(78vw,320px);aspect-ratio:1;border-radius:50%;border:0;background:var(--pad);color:var(--bg);font:800 30px/1.1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;box-shadow:0 0 0 10px rgba(246,241,228,.12)}
+#tap:active,#tap.hit{background:var(--step);transform:scale(.97)}
+#info{font-size:20px;font-weight:600;min-height:1.5em;margin:0}
+#tempo{color:var(--mute);font-size:15px;margin:0;min-height:1.4em}
+.modes{display:flex;border:2px solid #2c6b5f;border-radius:14px;overflow:hidden}
+.modes button{font:600 17px system-ui,sans-serif;color:var(--ink);background:transparent;border:0;min-height:48px;padding:0 22px;cursor:pointer}
+.modes button[aria-pressed=true]{background:#2c6b5f}
+#lock{position:fixed;inset:0;background:#050f0d;z-index:9;gap:28px;touch-action:none}
+#beat{font:800 140px/1 system-ui,sans-serif;color:#24463f}
+#beat.step{color:#3f6a2e}#beat.strong{color:#7a3226}
+#lock p{color:#6d8c84;margin:0}
+#hold{width:150px;height:150px;border-radius:50%;border:3px solid #24463f;color:#6d8c84;font:600 15px system-ui,sans-serif;background:conic-gradient(#3a5f56 var(--p,0%),transparent 0);touch-action:none}
+</style>
+
+<div class="screen" id="home">
+  <h1>Le 2 en poche</h1>
+  <div class="modes" role="group" aria-label="Étalonner avec">
+    <button type="button" id="mOne" aria-pressed="true">Le 1</button>
+    <button type="button" id="mClave" aria-pressed="false">La clave</button>
+  </div>
+  <p class="how" id="how"></p>
+  <button id="tap" type="button"></button>
+  <p id="info"></p>
+  <p id="tempo"></p>
+</div>
+
+<div class="screen" id="lock" hidden>
+  <div id="beat">1</div>
+  <p>Vibre sur 2, 3, 4 et 6, 7, 8</p>
+  <button id="hold" type="button">Garder appuyé<br>pour arrêter</button>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const kind=n=>(n===1||n===5)?'pause':(n===2||n===6)?'strong':'step';
+let bpm=0,beat=0,next=0,timer=null,wake=null,taps=[];
+
+function fire(n){
+  const k=kind(n);
+  $('beat').textContent=n;$('beat').className=k;
+  if(k!=='pause'){if(window.Android)Android.vibrate(90);else if(navigator.vibrate)navigator.vibrate(90)}
+}
+function loop(){
+  const now=performance.now();
+  while(now>=next-4){beat=beat%8+1;fire(beat);next+=60000/bpm}
+  timer=setTimeout(loop,Math.max(1,next-performance.now()-2));
+}
+async function keepAwake(){try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&timer)keepAwake()});
+
+function go(firstOne){
+  // the tap was on a 1: start the count from that instant
+  beat=0;next=firstOne;
+  $('lock').hidden=false;keepAwake();loop();
+}
+function stop(){
+  clearTimeout(timer);timer=null;
+  try{wake&&wake.release()}catch(e){}wake=null;
+  $('lock').hidden=true;taps=[];
+  $('info').textContent=TXT[mode].info;
+}
+
+const TXT={
+  one:{how:'Tape sur un 1 de la musique, puis sur le 1 suivant. Ensuite, range le téléphone dans ta poche.',pad:'Tape<br>sur le 1',info:'Premier 1…'},
+  clave:{how:'Tape les 5 coups de la clave, en commençant au début du motif. Le sens 3-2 ou 2-3 est reconnu tout seul.',pad:'Tape<br>la clave',info:'Coup 1 sur 5…'}
+};
+let mode='one';
+function setMode(m){
+  mode=m;taps=[];
+  $('mOne').setAttribute('aria-pressed',m==='one');$('mClave').setAttribute('aria-pressed',m==='clave');
+  $('how').textContent=TXT[m].how;$('tap').innerHTML=TXT[m].pad;$('info').textContent=TXT[m].info;
+  try{localStorage.setItem('son-mode',m)}catch(e){}
+}
+$('mOne').onclick=()=>setMode('one');
+$('mClave').onclick=()=>setMode('clave');
+try{setMode(localStorage.getItem('son-mode')==='clave'?'clave':'one')}catch(e){setMode('one')}
+
+// son clave over one 8-count phrase, in eighth notes (16 per phrase)
+// 3-2: counts 1, 2&, 4 | 6, 7   -> eighths 0,3,6,10,12
+// 2-3: counts 2, 3 | 5, 6&, 8   -> eighths 2,4,8,11,14
+const CLAVES=[{name:'3-2',pos:[0,3,6,10,12]},{name:'2-3',pos:[2,4,8,11,14]}];
+function readClave(t){
+  // straight-line fit over all 5 taps (time = a + e*position), so no single tap,
+  // not even the first, carries more weight than the others
+  let best=null;
+  for(const c of CLAVES){
+    const mp=c.pos.reduce((x,y)=>x+y)/5,mt=t.reduce((x,y)=>x+y)/5;
+    let sxy=0,sxx=0;
+    c.pos.forEach((p,i)=>{sxy+=(p-mp)*(t[i]-mt);sxx+=(p-mp)**2});
+    const e=sxy/sxx,a=mt-e*mp;
+    const err=Math.sqrt(c.pos.reduce((s,p,i)=>s+(t[i]-a-e*p)**2,0)/5)/e;
+    if(!best||err<best.err)best={...c,e,a,err};
+  }
+  return best;
+}
+function tapClave(t){
+  if(taps.length&&t-taps[taps.length-1]>3000)taps=[];
+  taps.push(t);
+  if(taps.length<5){$('info').textContent=`Coup ${taps.length+1} sur 5…`;return}
+  const c=readClave(taps);taps=[];
+  const v=60000/(2*c.e);
+  if(c.err>.4||v<60||v>220){$('info').textContent='Clave pas reconnue, recommence au début du motif';return}
+  bpm=v;
+  $('tempo').textContent=`Clave ${c.name} trouvée, tempo environ ${Math.round(bpm)} temps par minute`;
+  // the next 1 is the start of the next phrase
+  go(c.a+16*c.e);
+}
+
+// pointerdown fires when the finger lands, not when it lifts: no lag on the 1
+$('tap').addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  const t=performance.now();
+  $('tap').classList.add('hit');setTimeout(()=>$('tap').classList.remove('hit'),120);
+  if(mode==='clave')return tapClave(t);
+  if(taps.length&&t-taps[0]>9000)taps=[];
+  taps.push(t);
+  if(taps.length<2){$('info').textContent='Maintenant, le 1 suivant';return}
+  // dancers count in 8: the next 1 comes 8 counts later
+  const v=480000/(taps[1]-taps[0]);
+  if(v<60||v>220){taps=[t];$('info').textContent='Pas sûr, retape sur le 1 suivant';return}
+  bpm=v;
+  $('tempo').textContent=`Tempo trouvé : environ ${Math.round(bpm)} temps par minute`;
+  go(t);
+});
+
+// exit: hold 1 s, or tap 3 times quickly
+const hold=$('hold');let iv=null,t0=0,quick=[];
+const endHold=()=>{clearInterval(iv);iv=null;hold.style.setProperty('--p','0%')};
+const begin=e=>{
+  if(e.cancelable)e.preventDefault();
+  if(iv)return;
+  const t=performance.now();
+  quick=quick.filter(x=>t-x<1200);quick.push(t);
+  if(quick.length>=3){quick=[];endHold();stop();return}
+  t0=t;
+  iv=setInterval(()=>{const p=(performance.now()-t0)/1000;hold.style.setProperty('--p',Math.min(100,p*100)+'%');if(p>=1){endHold();stop()}},30);
+};
+hold.addEventListener('touchstart',begin,{passive:false});
+hold.addEventListener('mousedown',begin);
+['touchend','touchcancel','mouseup'].forEach(ev=>hold.addEventListener(ev,endHold));
+$('lock').addEventListener('contextmenu',e=>e.preventDefault());
+}
+</script>
