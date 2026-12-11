@@ -59,7 +59,7 @@ let bpm=0,beat=0,next=0,timer=null,wake=null,taps=[];
 function fire(n){
   const k=kind(n);
   $('beat').textContent=n;$('beat').className=k;
-  if(k!=='pause'){if(window.Android)Android.vibrate(90);else if(navigator.vibrate)navigator.vibrate(90)}
+  if(k!=='pause'){if(window.Android)Android.vibrate(150);else if(navigator.vibrate)navigator.vibrate(150)}
 }
 function loop(){
   const now=performance.now();
